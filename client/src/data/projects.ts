@@ -18,6 +18,7 @@ export const projects: Project[] = [
     tech: ["Three.js", "WebGL", "GSAP", "ArchViz"],
     link: "https://rich-house-xi.vercel.app/",
     image: "/seashore_house.webp",
+    video: "/videos/seashore_house.mp4",
     backgroundColor: "#02748e"
   },
   {
@@ -27,6 +28,7 @@ export const projects: Project[] = [
     tech: ["Three.js", "Vanilla JS", "GLSL"],
     link: "https://feed-panda.vercel.app/",
     image: "/Feed_Panda_Demo.webp",
+    video: "/videos/feed_panda.mp4",
     backgroundColor: "#7e6125"
   },
   {
@@ -36,6 +38,7 @@ export const projects: Project[] = [
     tech: ["Three.js", "Fabric.js", "Vanilla JS", "WebGL"],
     link: "https://messi-in-world-cups-3d.vercel.app/",
     image: "/Messi_Albiceleste.webp",
+    video: "/videos/messi_albiceleste.mp4",
     backgroundColor: "#02748e"
   },
   {

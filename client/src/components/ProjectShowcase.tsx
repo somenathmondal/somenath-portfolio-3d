@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect, memo, lazy, Suspense, MouseEvent, RefObject } from "react";
-import { motion, AnimatePresence, useSpring, useMotionValue, useTransform } from "framer-motion";
 import { projects, Project } from "../data/projects";
 import { usePortfolio } from "../lib/stores/usePortfolio";
 import ShowcaseMinimap from "./ShowcaseMinimap";
@@ -8,34 +7,6 @@ import posthog from "posthog-js";
 const AllProjectsModal = lazy(() => import("./AllProjectsModal"));
 
 const VIEWED_STORAGE_KEY = "somenath_viewed_projects_v1";
-
-const lightBgTints: Record<string, string> = {
-  "feed-panda": "#FCFAF2",
-  "messi-albiceleste": "#F1FAF8",
-  "3d-kinematic-visualizer": "#FAF5FC",
-  "jersey-configurator": "#F2F7FA",
-  "lounge-chair-configurator": "#F6FAF2",
-  "watch-configurator": "#FAF2F4",
-  "scientific-exploration": "#FAF2F0",
-  "medical-education": "#FAF2F2",
-  "product-discovery-ar": "#F4FAF2",
-  "comfort-chair-configurator": "#FAF8F6",
-  "seashore-house": "#F1FAF8",
-};
-
-const darkBgTints: Record<string, string> = {
-  "feed-panda": "#110E07",
-  "messi-albiceleste": "#021115",
-  "3d-kinematic-visualizer": "#0A050F",
-  "jersey-configurator": "#050F15",
-  "lounge-chair-configurator": "#0B1008",
-  "watch-configurator": "#130E0F",
-  "scientific-exploration": "#100908",
-  "medical-education": "#130607",
-  "product-discovery-ar": "#050A02",
-  "comfort-chair-configurator": "#0F0E0D",
-  "seashore-house": "#021115",
-};
 
 function readViewedIds(): Set<string> {
   if (typeof window === "undefined") return new Set();
@@ -66,12 +37,11 @@ interface StackCardProps {
   isLight: boolean;
   isMobileViewport: boolean;
   isEmbedActive: boolean;
-  isActive: boolean;
+  isFocused: boolean;
   isViewed: boolean;
   registerSlotRef: (index: number, el: HTMLDivElement | null) => void;
   registerWrapRef: (index: number, el: HTMLDivElement | null) => void;
   onSetEmbedId: (id: string | null) => void;
-  onHoverChange: (id: string | null) => void;
   onCardClick: (project: Project) => void;
 }
 
@@ -82,45 +52,37 @@ const StackCard = memo(function StackCard({
   isLight,
   isMobileViewport,
   isEmbedActive,
-  isActive,
+  isFocused,
   isViewed,
   registerSlotRef,
   registerWrapRef,
   onSetEmbedId,
-  onHoverChange,
   onCardClick,
 }: StackCardProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const spotRef = useRef<HTMLDivElement>(null);
   const mediaCursorRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [localHovered, setLocalHovered] = useState(false);
   const [mediaHovered, setMediaHovered] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
 
-  // Desktop-only 3D Tilt Spring Physics
-  const mouseX = useMotionValue(0.5);
-  const mouseY = useMotionValue(0.5);
-  const rotateX = useSpring(useTransform(mouseY, [0, 1], [5, -5]), { stiffness: 240, damping: 24 });
-  const rotateY = useSpring(useTransform(mouseX, [0, 1], [-5, 5]), { stiffness: 240, damping: 24 });
+  const isActive = localHovered || isFocused;
+  const hasDesktopVideo = Boolean(project.video && !isMobileViewport && !isEmbedActive);
 
-  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (isMobileViewport) return;
-    const el = cardRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const rx = (e.clientX - rect.left) / rect.width;
-    const ry = (e.clientY - rect.top) / rect.height;
-    mouseX.set(rx);
-    mouseY.set(ry);
-    const spot = spotRef.current;
-    if (spot) {
-      spot.style.transform = `translate3d(${((rx - 0.5) * rect.width).toFixed(1)}px, ${((ry - 0.5) * rect.height).toFixed(1)}px, 0)`;
+  // Drive persistent <video> play/pause strictly on desktop hover (zero cold decoder mount stall!)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !hasDesktopVideo) return;
+    if (localHovered) {
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } else {
+      v.pause();
     }
-  };
+  }, [localHovered, hasDesktopVideo]);
 
   const handleMouseLeave = () => {
-    mouseX.set(0.5);
-    mouseY.set(0.5);
+    setLocalHovered(false);
     setMediaHovered(false);
-    onHoverChange(null);
   };
 
   const handleMediaMouseMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -133,12 +95,12 @@ const StackCard = memo(function StackCard({
 
   const cardNumber = String(index + 1).padStart(2, "0");
 
-  // Lean shadow on mobile (no 72px multi-layer blur overdraw!), rich layered shadow on desktop
+  // Crisp, GPU-friendly shadows (no 72px multi-layer blur overdraw)
   const cardShadow = isMobileViewport
     ? (isLight ? "0 8px 24px -8px rgba(15, 15, 20, 0.14)" : "0 10px 28px -8px rgba(0, 0, 0, 0.55)")
     : (isLight
-        ? `0 2px 8px rgba(0, 0, 0, 0.05), 0 20px 42px -14px rgba(15, 15, 20, 0.13), 0 32px 68px -22px ${project.backgroundColor}38, inset 0 1px 0 rgba(255, 255, 255, 0.92)`
-        : `0 4px 12px rgba(0, 0, 0, 0.55), 0 24px 48px -12px rgba(0, 0, 0, 0.72), 0 32px 72px -20px ${project.backgroundColor}4a, inset 0 1px 0 rgba(255, 255, 255, 0.10)`);
+        ? `0 2px 8px rgba(0, 0, 0, 0.05), 0 18px 36px -14px rgba(15, 15, 20, 0.14)`
+        : `0 4px 12px rgba(0, 0, 0, 0.55), 0 20px 40px -14px rgba(0, 0, 0, 0.72)`);
 
   return (
     <div
@@ -153,13 +115,12 @@ const StackCard = memo(function StackCard({
       <div
         ref={(el) => registerWrapRef(index, el)}
         className="relative w-full max-w-5xl"
-        style={isMobileViewport ? undefined : { perspective: "1300px" }}
       >
         {/* Editorial Index Watermark (desktop only) */}
         {!isMobileViewport && (
           <div
             aria-hidden="true"
-            className={`hidden xl:block pointer-events-none select-none absolute -top-12 font-serif italic text-[110px] leading-none tracking-tighter transition-opacity duration-500 ${
+            className={`hidden xl:block pointer-events-none select-none absolute -top-12 font-serif italic text-[110px] leading-none tracking-tighter transition-opacity duration-300 ${
               index % 2 === 0 ? "-left-24" : "-right-24"
             }`}
             style={{
@@ -171,54 +132,21 @@ const StackCard = memo(function StackCard({
           </div>
         )}
 
-        {/* Floor contact shadow pad (desktop only) */}
-        {!isMobileViewport && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-7 left-[6%] right-[6%] h-12 rounded-full transition-opacity duration-300"
-            style={{
-              background: `radial-gradient(ellipse at center, ${project.backgroundColor}42 0%, rgba(0,0,0,${isLight ? "0.10" : "0.45"}) 38%, transparent 72%)`,
-              opacity: isActive ? 1 : 0.55,
-            }}
-          />
-        )}
-
-        <motion.div
-          ref={cardRef}
+        <div
           style={{
-            rotateX: !isMobileViewport && isActive ? rotateX : 0,
-            rotateY: !isMobileViewport && isActive ? rotateY : 0,
-            y: !isMobileViewport && isActive ? -6 : 0,
             contain: "layout style paint",
             borderColor: isActive ? `${project.backgroundColor}88` : undefined,
             boxShadow: cardShadow,
           }}
-          transition={{ y: { type: "spring", stiffness: 280, damping: 24 } }}
-          onMouseMove={handleMouseMove}
-          onMouseEnter={() => { if (!isMobileViewport) onHoverChange(project.id); }}
+          onMouseEnter={() => { if (!isMobileViewport) setLocalHovered(true); }}
           onMouseLeave={handleMouseLeave}
           onClick={() => onCardClick(project)}
-          className={`group relative w-full rounded-2xl md:rounded-3xl overflow-hidden cursor-pointer border transition-colors duration-200 ${
+          className={`group relative w-full rounded-2xl md:rounded-3xl overflow-hidden cursor-pointer border transition-transform duration-200 ease-out md:hover:-translate-y-1.5 ${
             isLight
               ? "bg-white border-zinc-200/90"
               : "bg-zinc-900 border-zinc-800/80"
           }`}
         >
-          {/* Desktop-only cursor-tracking specular spotlight (zero mobile overdraw) */}
-          {!isMobileViewport && (
-            <div
-              ref={spotRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-1/2 -ml-[260px] -mt-[260px] w-[520px] h-[520px] rounded-full z-30 transition-opacity duration-300"
-              style={{
-                opacity: isActive ? 1 : 0,
-                background: isLight
-                  ? `radial-gradient(circle, ${project.backgroundColor}24 0%, rgba(255,255,255,0.30) 32%, transparent 68%)`
-                  : `radial-gradient(circle, ${project.backgroundColor}38 0%, rgba(255,255,255,0.08) 32%, transparent 68%)`,
-              }}
-            />
-          )}
-
           {/* Crisp colored bottom accent rim */}
           <div
             aria-hidden="true"
@@ -295,45 +223,44 @@ const StackCard = memo(function StackCard({
                     />
                   )}
 
-                  {/* Desktop Frosted Circular Cursor Pill */}
+                  {/* Desktop Circular Cursor Pill (no backdrop-filter so hardware <video> overlays stay 60fps!) */}
                   {!isMobileViewport && project.id !== "feed-panda" && (
                     <div
                       ref={mediaCursorRef}
                       aria-hidden="true"
-                      className={`hidden lg:flex pointer-events-none absolute top-0 left-0 z-30 w-[72px] h-[72px] rounded-full items-center justify-center border border-white/25 bg-black/50 text-white text-[9px] font-mono uppercase tracking-[0.14em] transition-opacity duration-200 shadow-2xl ${
+                      className={`hidden lg:flex pointer-events-none absolute top-0 left-0 z-30 w-[72px] h-[72px] rounded-full items-center justify-center border border-white/25 bg-zinc-950/80 text-white text-[9px] font-mono uppercase tracking-[0.14em] transition-opacity duration-150 shadow-xl ${
                         mediaHovered ? "opacity-100" : "opacity-0"
                       }`}
-                      style={{
-                        backdropFilter: "blur(10px) saturate(2)",
-                        WebkitBackdropFilter: "blur(10px) saturate(2)",
-                      }}
                     >
                       Open ↗
                     </div>
                   )}
 
-                  <AnimatePresence>
-                    {project.video && isActive && !isMobileViewport && (
-                      <motion.video
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.3 }}
-                        src={project.video}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        className="absolute inset-0 w-full h-full object-cover z-10"
-                        onError={(e) => { e.currentTarget.style.display = "none"; }}
-                      />
-                    )}
-                  </AnimatePresence>
+                  {hasDesktopVideo && (
+                    <video
+                      ref={videoRef}
+                      src={project.video}
+                      loop
+                      muted
+                      playsInline
+                      preload="metadata"
+                      onLoadedData={() => setVideoReady(true)}
+                      onPlaying={() => setVideoReady(true)}
+                      onError={(e) => {
+                        setVideoReady(false);
+                        e.currentTarget.style.display = "none";
+                      }}
+                      style={{ transform: "translateZ(0)" }}
+                      className={`absolute inset-0 w-full h-full object-cover z-10 pointer-events-none transition-opacity duration-200 ease-out ${
+                        localHovered && videoReady ? "opacity-100" : "opacity-0"
+                      }`}
+                    />
+                  )}
 
                   {/* Feed Panda Playable CTA */}
                   {project.id === "feed-panda" && (
                     <div
-                      className={`absolute inset-0 flex items-end justify-end p-3.5 lg:items-center lg:justify-center lg:bg-black/20 transition-opacity duration-200 z-20 ${
+                      className={`absolute inset-0 flex items-end justify-end p-3.5 lg:p-4 pointer-events-none transition-opacity duration-200 z-20 ${
                         isMobileViewport ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                       }`}
                     >
@@ -343,7 +270,7 @@ const StackCard = memo(function StackCard({
                           onSetEmbedId(project.id);
                           posthog.capture("playable_demo_started", { project_id: project.id });
                         }}
-                        className={`px-4 py-2 lg:px-5 lg:py-2.5 border rounded-full text-[10px] tracking-widest font-mono uppercase active:scale-95 shadow-md ${
+                        className={`pointer-events-auto px-4 py-2 lg:px-5 lg:py-2.5 border rounded-full text-[10px] tracking-widest font-mono uppercase active:scale-95 shadow-md ${
                           isLight
                             ? "border-zinc-300 text-zinc-900 bg-white/95"
                             : "border-zinc-700 text-white bg-[#09090b]/95"
@@ -418,7 +345,7 @@ const StackCard = memo(function StackCard({
               </div>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     </div>
   );
@@ -432,7 +359,6 @@ export default function ProjectShowcase({ getScrollEl }: ProjectShowcaseProps) {
   const { theme } = usePortfolio();
 
   const [activeEmbedId, setActiveEmbedId] = useState<string | null>(null);
-  const [hoveredProjectId, setHoveredProjectId] = useState<string | null>(null);
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const [sectionInView, setSectionInView] = useState<boolean>(false);
   const [isAllModalOpen, setIsAllModalOpen] = useState<boolean>(false);
@@ -619,31 +545,23 @@ export default function ProjectShowcase({ getScrollEl }: ProjectShowcaseProps) {
   }, [getScrollEl]);
 
   const isLight = theme === "light";
-  const activeProjectId = isMobileViewport
+  const focusedProjectId = isMobileViewport
     ? projects[focusedIndex]?.id
-    : (hoveredProjectId ?? (sectionInView ? projects[focusedIndex]?.id : null));
-  const activeProject = projects.find((p) => p.id === activeProjectId);
+    : (sectionInView ? projects[focusedIndex]?.id : null);
 
-  const defaultBg = isLight ? "#FAF6F0" : "#09090b";
-  // Keep background solid on mobile for 0 full-page repaints during scroll; dynamic tint on desktop!
-  const sectionBgColor = !isMobileViewport && activeProject
-    ? (isLight ? (lightBgTints[activeProject.id] || defaultBg) : (darkBgTints[activeProject.id] || defaultBg))
-    : defaultBg;
-
-  const staticAmbient = isLight ? "#0d9488" : "#14b8a6";
+  const sectionBgColor = isLight ? "#FAF6F0" : "#09090b";
   const strokeColor = isLight ? "rgba(24, 24, 27, 0.11)" : "rgba(255, 255, 255, 0.10)";
-  const accentStroke = isLight ? `${staticAmbient}38` : `${staticAmbient}45`;
 
   return (
     <section
       id="projects-showcase"
       ref={sectionRef}
       style={{ backgroundColor: sectionBgColor }}
-      className={`w-full pointer-events-auto relative overflow-x-clip md:transition-colors md:duration-500 ${
+      className={`w-full pointer-events-auto relative overflow-x-clip ${
         isLight ? "text-black" : "text-white border-t border-zinc-900"
       }`}
     >
-      {/* Desktop-only architectural dot-grid & drifting ambient layers (stripped on mobile for 60fps!) */}
+      {/* Clean static architectural dot-grid & vertical hairline rails (zero continuous GPU animation!) */}
       {!isMobileViewport && (
         <>
           <div
@@ -651,34 +569,12 @@ export default function ProjectShowcase({ getScrollEl }: ProjectShowcaseProps) {
             className="hidden md:block pointer-events-none absolute inset-0"
             style={{
               backgroundImage: isLight
-                ? "radial-gradient(rgba(24, 24, 27, 0.13) 1px, transparent 1px)"
-                : "radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px)",
+                ? "radial-gradient(rgba(24, 24, 27, 0.11) 1px, transparent 1px)"
+                : "radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px)",
               backgroundSize: "34px 34px",
-              maskImage: "linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%)",
-              WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%)",
             }}
           />
-
           <div aria-hidden="true" className="hidden md:block pointer-events-none absolute inset-0 overflow-hidden">
-            <div
-              className="animate-ambient-slow absolute top-[6%] -left-[10%] w-[680px] h-[680px] rounded-full"
-              style={{
-                background: `radial-gradient(circle, ${staticAmbient}${isLight ? "20" : "28"} 0%, transparent 68%)`,
-              }}
-            />
-            <div
-              className="animate-ambient-reverse absolute top-[32%] -right-[12%] w-[760px] h-[760px] rounded-full"
-              style={{
-                background: `radial-gradient(circle, ${isLight ? "#c28b5924" : "#7c2d1230"} 0%, transparent 68%)`,
-              }}
-            />
-            <div
-              className="animate-ambient-slow absolute top-[62%] -left-[8%] w-[720px] h-[720px] rounded-full"
-              style={{
-                background: `radial-gradient(circle, ${staticAmbient}${isLight ? "1c" : "24"} 0%, transparent 68%)`,
-              }}
-            />
-
             <div
               className="absolute top-16 bottom-16 left-8 lg:left-14 w-px"
               style={{
@@ -691,28 +587,6 @@ export default function ProjectShowcase({ getScrollEl }: ProjectShowcaseProps) {
                 background: `linear-gradient(to bottom, transparent, ${strokeColor} 10%, ${strokeColor} 90%, transparent)`,
               }}
             />
-
-            <svg
-              viewBox="0 0 320 320"
-              className="animate-spin-very-slow absolute top-[4%] right-[4%] w-64 h-64 lg:w-80 lg:h-80"
-              fill="none"
-            >
-              <circle cx="160" cy="160" r="140" stroke={strokeColor} strokeWidth="1" strokeDasharray="4 8" />
-              <circle cx="160" cy="160" r="102" stroke={accentStroke} strokeWidth="1" />
-              <ellipse cx="160" cy="160" rx="140" ry="52" stroke={strokeColor} strokeWidth="1" />
-              <circle cx="300" cy="160" r="3.5" fill={staticAmbient} opacity="0.55" />
-            </svg>
-
-            <svg
-              viewBox="0 0 260 260"
-              className="animate-spin-very-slow-reverse absolute top-[26%] left-[2%] w-56 h-56 lg:w-64 lg:h-64"
-              fill="none"
-            >
-              <rect x="52" y="52" width="156" height="156" stroke={strokeColor} strokeWidth="1" />
-              <rect x="52" y="52" width="156" height="156" stroke={accentStroke} strokeWidth="1" transform="rotate(45 130 130)" />
-              <circle cx="130" cy="130" r="44" stroke={strokeColor} strokeWidth="1" strokeDasharray="3 6" />
-              <circle cx="130" cy="52" r="3" fill={staticAmbient} opacity="0.5" />
-            </svg>
           </div>
         </>
       )}
@@ -769,12 +643,11 @@ export default function ProjectShowcase({ getScrollEl }: ProjectShowcaseProps) {
               isLight={isLight}
               isMobileViewport={isMobileViewport}
               isEmbedActive={activeEmbedId === project.id}
-              isActive={activeProjectId === project.id}
+              isFocused={focusedProjectId === project.id}
               isViewed={viewedIds.has(project.id)}
               registerSlotRef={registerSlotRef}
               registerWrapRef={registerWrapRef}
               onSetEmbedId={setActiveEmbedId}
-              onHoverChange={setHoveredProjectId}
               onCardClick={handleCardClick}
             />
           ))}

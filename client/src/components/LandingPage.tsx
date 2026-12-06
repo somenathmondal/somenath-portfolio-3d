@@ -201,8 +201,8 @@ function InteractiveLetter({ char, targetPosition, color, font, params, exitProg
             backside={!isMobile}
             backsideThickness={10}
             thickness={1.5}
-            samples={isMobile ? 2 : 8}
-            resolution={isMobile ? 256 : 512}
+            samples={isMobile ? 2 : 4}
+            resolution={isMobile ? 256 : 384}
             transmission={0.95}
             clearcoat={1}
             clearcoatRoughness={0}
@@ -273,16 +273,15 @@ export default function LandingPage({ scrollProgress = 0 }: LandingPageProps) {
     const exitProgress = Math.min(offset * pages, 1.0);
     exitProgressRef.current = exitProgress;
 
-    const visibleNow = exitProgress < 0.98;
-    if (heroGroupRef.current) {
-      heroGroupRef.current.visible = visibleNow;
-      if (visibleNow) {
-        heroGroupRef.current.position.set(
-          params.groupX,
-          params.groupY + exitProgress * 3,
-          -exitProgress * 4
-        );
-      }
+    const visibleNow = isHeroVisibleRef.current
+      ? exitProgress < 0.95
+      : exitProgress < 0.90;
+    if (heroGroupRef.current && visibleNow) {
+      heroGroupRef.current.position.set(
+        params.groupX,
+        params.groupY + exitProgress * 3,
+        -exitProgress * 4
+      );
     }
 
     if (visibleNow !== isHeroVisibleRef.current) {
@@ -365,35 +364,37 @@ export default function LandingPage({ scrollProgress = 0 }: LandingPageProps) {
         intensity={theme === "dark" ? 1.5 : 0.5}
       />
 
-      <group ref={heroGroupRef} position={[params.groupX, params.groupY, 0]}>
-        <InteractiveLetter
-          char="S"
-          targetPosition={isMobile ? [0, params.letterSpacing / 2, 0] : [-params.letterSpacing, 0, 0]}
-          color="#9edbb7"
-          font="/fonts/font.json"
-          params={params}
-          exitProgressRef={exitProgressRef}
-        />
-        <InteractiveLetter
-          char="M"
-          targetPosition={isMobile ? [0, -params.letterSpacing / 2, 0] : [params.letterSpacing, 0, 0]}
-          color="#b0c4de"
-          font="/fonts/font.json"
-          params={params}
-          exitProgressRef={exitProgressRef}
-        />
-
-        {!isMobile && heroVisible && (
-          <ContactShadows
-            position={[0, -1.5, 0]}
-            opacity={0.4}
-            scale={15}
-            blur={2}
-            far={4.5}
-            resolution={256}
+      {heroVisible && (
+        <group ref={heroGroupRef} position={[params.groupX, params.groupY, 0]}>
+          <InteractiveLetter
+            char="S"
+            targetPosition={isMobile ? [0, params.letterSpacing / 2, 0] : [-params.letterSpacing, 0, 0]}
+            color="#9edbb7"
+            font="/fonts/font.json"
+            params={params}
+            exitProgressRef={exitProgressRef}
           />
-        )}
-      </group>
+          <InteractiveLetter
+            char="M"
+            targetPosition={isMobile ? [0, -params.letterSpacing / 2, 0] : [params.letterSpacing, 0, 0]}
+            color="#b0c4de"
+            font="/fonts/font.json"
+            params={params}
+            exitProgressRef={exitProgressRef}
+          />
+
+          {!isMobile && (
+            <ContactShadows
+              position={[0, -1.5, 0]}
+              opacity={0.4}
+              scale={15}
+              blur={2}
+              far={4.5}
+              resolution={128}
+            />
+          )}
+        </group>
+      )}
     </>
   );
 }

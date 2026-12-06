@@ -79,6 +79,7 @@ export default function CustomCursor() {
 
     let animationId: number;
     let currentRadius = cursorRadiusRef.current;
+    let backdropActive = true;
 
     let bubblePlayTime = 0;
     let lastTime = performance.now();
@@ -116,6 +117,14 @@ export default function CustomCursor() {
 
         const targetRadiusWithOval = 16 + (targetRadiusWithHover - 16) * ovalFactor;
         currentRadius += (targetRadiusWithOval - currentRadius) * 0.15;
+
+        // Disable backdrop-filter once scrolled out of hero or hovering a card so hardware <video> overlays stay promoted at 60fps
+        const wantBackdrop = scrollFactor < 0.5 && !isHoveringRef.current;
+        if (wantBackdrop !== backdropActive) {
+          backdropActive = wantBackdrop;
+          el.style.backdropFilter = wantBackdrop ? "blur(4px) saturate(140%) contrast(104%)" : "none";
+          (el.style as any).webkitBackdropFilter = wantBackdrop ? "blur(4px) saturate(140%) contrast(104%)" : "none";
+        }
 
         const speed = Math.hypot(dx, dy);
         let targetStretch = 0;
