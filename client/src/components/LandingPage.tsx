@@ -189,27 +189,27 @@ function InteractiveLetter({ char, targetPosition, color, font, params, exitProg
           font={font}
           size={params.letterSize}
           height={0.5}
-          curveSegments={16}
+          curveSegments={isMobile ? 8 : 16}
           bevelEnabled
           bevelThickness={0.05}
           bevelSize={0.03}
           bevelOffset={0}
-          bevelSegments={6}
+          bevelSegments={isMobile ? 3 : 6}
         >
           {char}
           <MeshTransmissionMaterial
-            backside
+            backside={!isMobile}
             backsideThickness={10}
             thickness={1.5}
-            samples={isMobile ? 4 : 8}
-            resolution={512}
+            samples={isMobile ? 2 : 8}
+            resolution={isMobile ? 256 : 512}
             transmission={0.95}
             clearcoat={1}
             clearcoatRoughness={0}
-            chromaticAberration={0.8}
-            anisotropy={0.3}
+            chromaticAberration={isMobile ? 0.45 : 0.8}
+            anisotropy={isMobile ? 0.1 : 0.3}
             roughness={0.0}
-            distortion={0.2}
+            distortion={isMobile ? 0.1 : 0.2}
             distortionScale={0.1}
             temporalDistortion={0.0}
             color={color}

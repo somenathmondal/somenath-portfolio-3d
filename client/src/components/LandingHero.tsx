@@ -1,10 +1,94 @@
+import { useEffect, useRef, useState, useCallback } from "react";
 import { motion } from "framer-motion";
+import { useScroll as useDreiScroll } from "@react-three/drei";
 import { Sun, Moon, ChevronDown } from "lucide-react";
 import { usePortfolio } from "../lib/stores/usePortfolio";
 import posthog from "posthog-js";
 
-export default function LandingHero() {
+const AUTO_SCROLL_DELAY_MS = 5000;
+
+interface LandingHeroProps {
+  loadingDone?: boolean;
+}
+
+export default function LandingHero({ loadingDone = true }: LandingHeroProps) {
   const { theme, toggleTheme } = usePortfolio();
+  const scroll = useDreiScroll();
+  const [autoActive, setAutoActive] = useState(false);
+  const canceledRef = useRef(false);
+  const progressBarRef = useRef<HTMLSpanElement>(null);
+
+  const smoothScrollToProjects = useCallback(() => {
+    const scrollEl = scroll?.el;
+    if (!scrollEl) return;
+    const targetEl = document.getElementById("projects-showcase");
+    const targetTop = targetEl ? targetEl.offsetTop : window.innerHeight;
+    const startTop = scrollEl.scrollTop;
+    const delta = targetTop - startTop;
+    if (Math.abs(delta) < 10) return;
+
+    const duration = 850;
+    const t0 = performance.now();
+    const easeInOutCubic = (x: number) =>
+      x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+    const step = (now: number) => {
+      const u = Math.min(1, (now - t0) / duration);
+      scrollEl.scrollTop = startTop + delta * easeInOutCubic(u);
+      if (u < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, [scroll]);
+
+  // Auto-scroll smoothly into Projects 5 seconds after load (cancels immediately on manual scroll)
+  useEffect(() => {
+    if (!loadingDone || canceledRef.current) return;
+    const scrollEl = scroll?.el;
+    if (!scrollEl || scrollEl.scrollTop > 20) return;
+
+    setAutoActive(true);
+    let rafId = 0;
+    const startTs = performance.now();
+
+    const cancel = () => {
+      if (canceledRef.current) return;
+      canceledRef.current = true;
+      setAutoActive(false);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+
+    const onScroll = () => {
+      if (scrollEl.scrollTop > 18) cancel();
+    };
+    const onTouch = () => cancel();
+
+    scrollEl.addEventListener("scroll", onScroll, { passive: true });
+    scrollEl.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("wheel", onTouch, { passive: true });
+
+    const tick = (now: number) => {
+      if (canceledRef.current) return;
+      const frac = Math.min(1, (now - startTs) / AUTO_SCROLL_DELAY_MS);
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${frac.toFixed(4)})`;
+      }
+      if (frac >= 1) {
+        canceledRef.current = true;
+        setAutoActive(false);
+        smoothScrollToProjects();
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      scrollEl.removeEventListener("scroll", onScroll);
+      scrollEl.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("wheel", onTouch);
+    };
+  }, [loadingDone, scroll, smoothScrollToProjects]);
 
   return (
     <div className="w-full h-screen relative overflow-hidden select-none flex flex-col justify-between">
@@ -64,7 +148,7 @@ export default function LandingHero() {
 
       {/* Main Content Area: Centered Tagline Framing the 3D Initials */}
       <main className="w-full flex-grow relative h-full flex items-center justify-center pointer-events-none">
-        <div className="absolute top-[90%] left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-fit px-6 py-3 rounded-full border border-zinc-300/30 dark:border-white/5 bg-zinc-100/30 dark:bg-black/15 backdrop-blur-[12px] shadow-[0_8px_32px_0_rgba(0,0,0,0.03)] dark:shadow-[0_8px_32px_0_rgba(0,0,0,0.2)] transition-all duration-500 ease-out hover:scale-105 hover:bg-zinc-200/40 dark:hover:bg-black/25 hover:border-zinc-300/50 dark:hover:border-white/10 pointer-events-auto">
+        <div className="absolute top-[90%] left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-fit px-6 py-3 rounded-full border border-zinc-300/40 dark:border-white/10 bg-white/80 dark:bg-zinc-900/80 md:bg-zinc-100/30 md:dark:bg-black/15 md:backdrop-blur-[12px] shadow-sm transition-transform duration-300 ease-out hover:scale-105 pointer-events-auto">
           <motion.div 
             initial={{ opacity: 0, y: 15 }} 
             animate={{ opacity: 1, y: 0 }} 
@@ -213,23 +297,39 @@ export default function LandingHero() {
         </motion.div>
       </footer>
 
-      {/* Scroll Down Indicator */}
-      <div className="absolute bottom-6 md:bottom-8 left-1/2 transform -translate-x-1/2 z-30 flex flex-col items-center pointer-events-none">
-        <motion.div 
-          animate={{ y: [0, 5, 0] }}
-          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-          className="flex flex-col items-center gap-1"
-        >
-          <span className={`text-[8px] tracking-[0.3em] font-mono uppercase ${
-            theme === 'light' ? 'text-zinc-400' : 'text-orange-200/40'
+      {/* Scroll Down / 5s Auto-Scroll Into Projects Indicator */}
+      <button
+        type="button"
+        onClick={() => {
+          canceledRef.current = true;
+          setAutoActive(false);
+          smoothScrollToProjects();
+        }}
+        className="absolute bottom-5 md:bottom-8 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 px-4 py-1.5 rounded-full pointer-events-auto cursor-pointer focus:outline-none"
+      >
+        <span className={`text-[8px] tracking-[0.28em] font-mono uppercase ${
+          theme === 'light' ? 'text-zinc-500' : 'text-orange-200/60'
+        }`}>
+          {autoActive ? "Entering Projects" : "Explore Projects"}
+        </span>
+        {autoActive ? (
+          <span className={`block w-24 h-[2px] rounded-full overflow-hidden ${
+            theme === 'light' ? 'bg-zinc-300/80' : 'bg-white/15'
           }`}>
-            Scroll Down
+            <span
+              ref={progressBarRef}
+              className={`block w-full h-full origin-left ${
+                theme === 'light' ? 'bg-zinc-900' : 'bg-teal-400'
+              }`}
+              style={{ transform: "scaleX(0)", willChange: "transform" }}
+            />
           </span>
+        ) : (
           <ChevronDown className={`w-3.5 h-3.5 ${
-            theme === 'light' ? 'text-zinc-300' : 'text-orange-200/30'
+            theme === 'light' ? 'text-zinc-400' : 'text-orange-200/45'
           }`} />
-        </motion.div>
-      </div>
+        )}
+      </button>
     </div>
   );
 }
