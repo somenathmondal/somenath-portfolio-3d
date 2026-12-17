@@ -12,6 +12,15 @@ export interface Project {
 
 export const projects: Project[] = [
   {
+    id: "island-architect",
+    title: "Island Architect",
+    description: "An interactive Townscaper-inspired 3D coastal village builder in Three.js. Sculpt limestone seawalls, painted Mediterranean cottages, cypress gardens, and striped lighthouses over planar-reflective ocean waves with dynamic Golden Hour skies and URL-encoded island sharing.",
+    tech: ["Three.js", "WebGL", "GLSL", "Procedural 3D"],
+    link: "https://island-architect.vercel.app/",
+    image: "/island_architect.webp",
+    backgroundColor: "#b8522e"
+  },
+  {
     id: "seashore-house",
     title: "Seashore House",
     description: "A high-fidelity 3D architectural visualization of a modern luxury villa on the seashore. Features interactive lighting adjustments, realistic water reflection shaders, and organic tree/foliage wind sways.",
